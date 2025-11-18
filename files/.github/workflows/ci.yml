@@ -1,0 +1,106 @@
+name: CI
+
+on:
+  push:
+    branches: [main, dev]
+    tags: ["v*"]
+  pull_request:
+
+jobs:
+  lint-test-build:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: timescale/timescaledb:latest-pg14
+        ports: [5432:5432]
+        env:
+          POSTGRES_PASSWORD: postgres
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 10s --health-timeout 5s --health-retries 5
+      redis:
+        image: redis:7
+        ports: [6379:6379]
+      minio:
+        image: minio/minio:latest
+        env:
+          MINIO_ROOT_USER: minio
+          MINIO_ROOT_PASSWORD: minio123
+        ports: [9000:9000, 9001:9001]
+        options: --health-cmd "curl http://localhost:9000/minio/health/live" --health-interval 10s --health-timeout 5s --health-retries 5
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/clsa
+      REDIS_URL: redis://localhost:6379/0
+      S3_ENDPOINT: http://localhost:9000
+      S3_ACCESS_KEY: minio
+      S3_SECRET_KEY: minio123
+      S3_BUCKET: clsa-pdfs
+      VECTOR_DB_PROVIDER: chroma
+      CHROMA_PATH: /tmp/vectors
+      # etc...
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install backend requirements
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r backend/requirements.txt
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install frontend dependencies
+        run: |
+          cd frontend
+          npm ci
+
+      - name: Run backend lint
+        run: ruff backend/
+
+      - name: Run frontend lint
+        run: |
+          cd frontend
+          npm run lint
+
+      - name: Run backend tests
+        run: pytest tests/
+
+      - name: Run frontend unit tests
+        run: |
+          cd frontend
+          npm run test
+
+      - name: Run e2e tests
+        run: |
+          cd frontend
+          npx playwright install
+          npx playwright test
+
+      - name: Build backend Docker image
+        run: docker build -f Dockerfile --target backend-final -t clsa_backend .
+
+      - name: Build frontend
+        run: |
+          cd frontend
+          npm run build
+
+  # Optional: publish image/artifact on tag
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [lint-test-build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Login to Registry
+        run: echo ${{ secrets.GCP_SA_KEY }} | docker login -u _json_key --password-stdin https://gcr.io
+      - name: Build and Push
+        run: |
+          docker build -t gcr.io/$PROJECT_ID/clsa-backend:${GITHUB_SHA} -f Dockerfile --target backend-final .
+          docker push gcr.io/$PROJECT_ID/clsa-backend:${GITHUB_SHA}

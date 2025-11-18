@@ -1,0 +1,63 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg
+*.eggs
+*.pyo
+*.pyd
+.Python
+env/
+venv/
+ENV/
+env.bak/
+venv.bak/
+.mypy_cache/
+.pytest_cache/
+.idea/
+
+# Node
+node_modules/
+.next/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# VSCode
+.vscode/
+
+# System
+.DS_Store
+*.swp
+*.swo
+
+# Docker
+*.sqlite
+*.db
+dbdata/
+miniodata/
+.vectordb/
+.vectors/
+
+# Frontend
+frontend/.env
+frontend/.next
+frontend/out
+
+# Backend
+backend/.env
+backend/__pycache__/
+backend/.pytest_cache/
+backend/.mypy_cache/
+backend/.ruff_cache
+
+# Local dev
+.env
+.env.*
+
+# Misc
+*.log
+*.bak
+*.tmp
+coverage/
+htmlcov/
+dist/
